@@ -104,7 +104,7 @@ $('copy-image').addEventListener('click', async () => {
   button.disabled = true;
   button.setAttribute('aria-busy', 'true');
   try {
-    const outcome = await copyResultImage({ ...current }, location.href);
+    const outcome = await copyResultImage({ ...current });
     toast(outcome === 'copied' ? '画像をコピーしました' : 'PNG画像を保存しました。共有先に添付してください。');
   } catch {
     toast('画像を作成できませんでした。もう一度お試しください。');

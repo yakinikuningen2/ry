@@ -27,7 +27,7 @@ export function wrapImageText(context, text, maxWidth, maxLines = Infinity) {
   return lines;
 }
 
-export function drawResultImage(canvas, entry, pageUrl) {
+export function drawResultImage(canvas, entry) {
   const context = canvas.getContext('2d');
   if (!context) throw new Error('Canvas is unavailable');
   const availableWidth = WIDTH - PADDING * 2;
@@ -69,23 +69,12 @@ export function drawResultImage(canvas, entry, pageUrl) {
   const statsY = Math.max(suffixY + 62, canvas.height - 150);
   context.font = `22px ${FONT}`;
   context.fillText(`省略前 ${entry.before}文字   /   省略後 ${entry.after}文字   /   省略率 ${entry.reduction}%`, WIDTH / 2, statsY);
-
-  const url = new URL(pageUrl);
-  url.search = ''; url.hash = '';
-  context.textAlign = 'left';
-  context.font = `18px ${FONT}`;
-  const footer = wrapImageText(context, url.href, availableWidth - 260, 1);
-  context.fillText(footer[0] || '', PADDING, canvas.height - 58);
-  context.textAlign = 'right';
-  context.fillStyle = ink;
-  context.font = `700 22px ${FONT}`;
-  context.fillText('#勝手に略すな', WIDTH - PADDING, canvas.height - 60);
   return canvas;
 }
 
-export async function createResultImage(entry, pageUrl) {
+export async function createResultImage(entry) {
   if (document.fonts?.ready) await document.fonts.ready;
-  const canvas = drawResultImage(document.createElement('canvas'), entry, pageUrl);
+  const canvas = drawResultImage(document.createElement('canvas'), entry);
   return new Promise((resolve, reject) => {
     canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG creation failed')), 'image/png');
   });
@@ -104,8 +93,8 @@ export function downloadResultImage(blob) {
   }
 }
 
-export async function copyResultImage(entry, pageUrl) {
-  const pendingImage = createResultImage(entry, pageUrl);
+export async function copyResultImage(entry) {
+  const pendingImage = createResultImage(entry);
   if (navigator.clipboard?.write && typeof ClipboardItem === 'function') {
     try {
       // Start write during the click gesture. In particular, WebKit needs the
