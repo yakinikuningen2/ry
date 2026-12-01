@@ -1,5 +1,6 @@
 import { inspectWord, generateAbbreviation, buildShareUrl, buildDiscordText } from './generator.js';
 import { copyResultImage } from './share-image.js';
+import { buildAppLink, isMobileDevice, scheduleWebFallback } from './app-links.js';
 
 const $ = id => document.getElementById(id);
 const wordInput = $('word');
@@ -7,6 +8,15 @@ const wordInput = $('word');
 try { window.localStorage.removeItem('katteni-ryakusuna.history.v1'); } catch { /* Storage may be unavailable. */ }
 let current = null;
 let toastTimer;
+let discordFallbackUrl = 'https://discord.com/app';
+let cancelDiscordFallback = null;
+
+function setAppLink(id, app, webUrl) {
+  const { href, target, fallback } = buildAppLink(app, webUrl, navigator);
+  $(id).href = href;
+  $(id).target = target;
+  if (app === 'discord') discordFallbackUrl = fallback || webUrl;
+}
 
 function showError(message) {
   $('form-error').textContent = message;
@@ -61,7 +71,7 @@ function renderResult(entry) {
   const showRepeatNotice = entry.before > 1 && entry.repeated;
   $('result-notice').hidden = !showRepeatNotice;
   $('result-notice').textContent = showRepeatNotice ? 'この言葉では別の略語がつくれません。元の言葉を変えてみてください。' : '';
-  $('share-x').href = buildShareUrl(entry, location.href);
+  setAppLink('share-x', 'x', buildShareUrl(entry, location.href));
 }
 
 function generate(text) {
@@ -103,8 +113,33 @@ $('copy-image').addEventListener('click', async () => {
     button.setAttribute('aria-busy', 'false');
   }
 });
-$('share-discord').addEventListener('click', () => {
-  if (current) return copy(buildDiscordText(current, location.href), 'Discord用にコピーしました', '共有文をコピーできませんでした。略語とURLを手動でコピーしてください。');
+$('share-discord').addEventListener('click', event => {
+  if (!current) { event.preventDefault(); return; }
+  cancelDiscordFallback?.();
+  const text = buildDiscordText(current, location.href);
+  const copyForDiscord = () => copy(text, 'Discord用にコピーしました', '共有文をコピーできませんでした。略語とURLを手動でコピーしてください。');
+  const data = { title: '勝手に略すな。', text };
+  if (isMobileDevice(navigator) && typeof navigator.share === 'function') {
+    let supported = true;
+    try { supported = typeof navigator.canShare !== 'function' || navigator.canShare(data); }
+    catch { supported = false; }
+    if (supported) {
+      event.preventDefault();
+      try {
+        // Start the OS share sheet directly in the click gesture. The user
+        // chooses Discord and a destination; the site cannot force an app.
+        return Promise.resolve(navigator.share(data)).catch(error => {
+          if (error?.name === 'AbortError') return;
+          return copyForDiscord().then(() => window.location.assign(discordFallbackUrl));
+        });
+      } catch {
+        return copyForDiscord().then(() => window.location.assign(discordFallbackUrl));
+      }
+    }
+  }
+  if ($('share-discord').href.startsWith('discord:')) cancelDiscordFallback = scheduleWebFallback(discordFallbackUrl);
+  // Start copying during the click, then let the app/universal link open.
+  return copyForDiscord();
 });
 // Absolute metadata for browser previews. Social crawlers read the static tags;
 // Vercel's build command sets their production origin before deployment.
@@ -112,3 +147,4 @@ if (location.protocol.startsWith('http')) {
   for (const meta of document.querySelectorAll('meta[property="og:image"],meta[name="twitter:image"]')) meta.content = new URL('./assets/ogp.png', location.href).href;
 }
 updateInput();
+setAppLink('share-discord', 'discord', 'https://discord.com/app');

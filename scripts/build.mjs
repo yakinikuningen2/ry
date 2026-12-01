@@ -5,7 +5,7 @@ const root = resolve(import.meta.dirname, '..');
 const dist = resolve(root, 'dist');
 await mkdir(resolve(dist, 'assets'), { recursive: true });
 await rm(resolve(dist, 'history.js'), { force: true });
-const files = ['index.html', 'styles.css', 'app.js', 'generator.js', 'share-image.js', 'assets/favicon.svg', 'assets/ogp.png'];
+const files = ['index.html', 'styles.css', 'app.js', 'app-links.js', 'generator.js', 'share-image.js', 'assets/favicon.svg', 'assets/discord.svg', 'assets/ogp.png'];
 for (const file of files) await copyFile(resolve(root, file), resolve(dist, file));
 const configuredOrigin = process.env.SITE_URL || process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL;
 if (configuredOrigin) {

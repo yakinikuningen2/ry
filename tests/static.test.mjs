@@ -13,6 +13,11 @@ test('all application element IDs exist once in the HTML', async () => {
   assert.ok(!html.includes('maxlength='));
   assert.ok(html.includes('property="og:image"'));
   assert.ok(!app.includes('innerHTML'));
+  const discordLink = html.match(/<a id="share-discord"[^>]*>/)?.[0] || '';
+  assert.ok(discordLink.includes('href="https://discord.com/app"'));
+  assert.ok(discordLink.includes('target="_blank"') && discordLink.includes('rel="noopener noreferrer"'));
+  assert.ok(html.includes('src="./assets/discord.svg"'));
+  assert.ok(!html.includes('id="discord-web"'));
 });
 
 test('referenced local files exist, and the OGP image is a 1200×630 PNG', async () => {
