@@ -1,4 +1,5 @@
 import { inspectWord, generateAbbreviation, buildShareUrl, buildDiscordText } from './generator.js';
+import { copyResultImage } from './share-image.js';
 
 const $ = id => document.getElementById(id);
 const wordInput = $('word');
@@ -86,8 +87,24 @@ wordInput.addEventListener('input', updateInput);
 $('clear-input').addEventListener('click', () => { wordInput.value = ''; updateInput(); wordInput.focus(); });
 $('regenerate').addEventListener('click', () => { if (current) generate(current.word); });
 $('copy-result').addEventListener('click', () => { if (current) copy(current.result); });
+$('copy-image').addEventListener('click', async () => {
+  if (!current) return;
+  const button = $('copy-image');
+  if (button.disabled) return;
+  button.disabled = true;
+  button.setAttribute('aria-busy', 'true');
+  try {
+    const outcome = await copyResultImage({ ...current }, location.href);
+    toast(outcome === 'copied' ? '画像をコピーしました' : 'PNG画像を保存しました。共有先に添付してください。');
+  } catch {
+    toast('画像を作成できませんでした。もう一度お試しください。');
+  } finally {
+    button.disabled = false;
+    button.setAttribute('aria-busy', 'false');
+  }
+});
 $('share-discord').addEventListener('click', () => {
-  if (current) return copy(buildDiscordText(current, location.href), 'Discord用にコピーしました。貼り付けて送信してください。', '共有文をコピーできませんでした。略語とURLを手動でコピーしてください。');
+  if (current) return copy(buildDiscordText(current, location.href), 'Discord用にコピーしました', '共有文をコピーできませんでした。略語とURLを手動でコピーしてください。');
 });
 // Absolute metadata for browser previews. Social crawlers read the static tags;
 // Vercel's build command sets their production origin before deployment.

@@ -32,7 +32,7 @@ class Element {
 }
 
 let counter = 0;
-async function setup({ store = new Map(), denied = false, clipboardDenied = false, mobile = false } = {}) {
+async function setup({ store = new Map(), denied = false, clipboardDenied = false, mobile = false, imageError = false } = {}) {
   const elements = new Map();
   const get = id => { if (!elements.has(id)) elements.set(id, new Element(id)); return elements.get(id); };
   get('result-actions').hidden = true;
@@ -40,20 +40,30 @@ async function setup({ store = new Map(), denied = false, clipboardDenied = fals
   const listeners = {};
   const writes = [];
   const clipboard = [];
+  const images = [];
+  const imageCanvases = [];
   const localStorage = { getItem(key) { if (denied) throw Error('denied'); return store.get(key) ?? null; }, setItem(key, value) { if (denied) throw Error('denied'); store.set(key, value); }, removeItem(key) { if (denied) throw Error('denied'); store.delete(key); } };
   globalThis.document = {
     getElementById: get,
     querySelectorAll: () => [],
-    createElement: tag => new Element(tag),
+    createElement: tag => {
+      if (tag !== 'canvas') return new Element(tag);
+      const drawn = [];
+      const context = { measureText: text => ({ width: Array.from(text).length * 24 }), fillRect() {}, fillText: text => drawn.push(text) };
+      const canvas = { getContext: () => context, toBlob: (callback, type) => callback(imageError ? null : new Blob([drawn.join('\n')], { type })) };
+      imageCanvases.push(drawn);
+      return canvas;
+    },
     body: new Element('body'), activeElement: get('word'),
     execCommand: command => { writes.push(command); return true; }
   };
   globalThis.window = { localStorage, confirm: () => true, addEventListener: (name, handler) => { listeners[name] = handler; } };
   globalThis.location = { href: 'https://example.com/play/?private=test#result', protocol: 'https:' };
   globalThis.matchMedia = () => ({ matches: mobile });
-  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async text => { if (clipboardDenied) throw Error('denied'); clipboard.push(text); } } } });
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async text => { if (clipboardDenied) throw Error('denied'); clipboard.push(text); }, write: async items => { const png = await items[0].data['image/png']; images.push(png); } } } });
+  globalThis.ClipboardItem = class { constructor(data) { this.data = data; } };
   await import(`../app.js?test=${counter++}`);
-  return { get, store, clipboard, writes, listeners, async input(text) { get('word').value = text; await get('word').dispatch('input'); }, async submit() { return get('generator-form').dispatch('submit'); } };
+  return { get, store, clipboard, images, imageCanvases, writes, listeners, async input(text) { get('word').value = text; await get('word').dispatch('input'); }, async submit() { return get('generator-form').dispatch('submit'); } };
 }
 
 test('application: automatic length, regenerate, copy and encoded X share', async () => {
@@ -131,7 +141,7 @@ test('application: Discord copies a share-ready message for the current result',
     const result = app.get('result-word').textContent;
     await app.get('share-discord').dispatch('click');
     assert.equal(app.clipboard.at(-1), buildDiscordText({ word: 'ポケットモンスター', result }, location.href));
-    assert.ok(app.get('toast').textContent.includes('Discord用にコピーしました'));
+    assert.equal(app.get('toast').textContent, 'Discord用にコピーしました');
     await app.get('regenerate').dispatch('click');
   }
 });
@@ -174,7 +184,7 @@ test('application: rejected clipboard uses fallback, unavailable storage keeps g
   await app.get('share-discord').dispatch('click');
   assert.deepEqual(app.writes, ['copy', 'copy']);
   assert.equal(document.body.children.at(-1).value, buildDiscordText({ word: 'ポケットモンスター', result: app.get('result-word').textContent }, location.href));
-  assert.ok(app.get('toast').textContent.includes('Discord用にコピーしました'));
+  assert.equal(app.get('toast').textContent, 'Discord用にコピーしました');
 });
 
 test('application: HTML-like input stays literal text in result', async () => {
@@ -183,4 +193,30 @@ test('application: HTML-like input stays literal text in result', async () => {
   await app.input(payload); await app.submit();
   assert.equal(app.get('original-word').textContent, payload);
   assert.equal(app.get('original-word').children.length, 0);
+});
+
+test('application: image copy uses the current generated result and resets its busy state', async () => {
+  const app = await setup();
+  await app.get('copy-image').dispatch('click');
+  assert.equal(app.images.length, 0);
+  await app.input('ポケットモンスター'); await app.submit();
+  for (let i = 0; i < 2; i++) {
+    const result = app.get('result-word').textContent;
+    await app.get('copy-image').dispatch('click');
+    assert.ok(app.imageCanvases.at(-1).includes(result));
+    assert.equal(app.images.at(-1).type, 'image/png');
+    assert.equal(app.get('copy-image').disabled, false);
+    assert.equal(app.get('copy-image').attrs['aria-busy'], 'false');
+    assert.equal(app.get('toast').textContent, '画像をコピーしました');
+    await app.get('regenerate').dispatch('click');
+  }
+});
+
+test('application: image creation errors reset the button and report failure', async () => {
+  const app = await setup({ imageError: true });
+  await app.input('東京'); await app.submit();
+  await app.get('copy-image').dispatch('click');
+  assert.equal(app.images.length, 0);
+  assert.equal(app.get('copy-image').disabled, false);
+  assert.ok(app.get('toast').textContent.includes('画像を作成できませんでした'));
 });

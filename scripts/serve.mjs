@@ -4,7 +4,7 @@ import { resolve, extname, sep } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
 const port = Number(process.env.PORT || 3000);
-const allowed = new Set(['/index.html', '/styles.css', '/app.js', '/generator.js', '/assets/favicon.svg', '/assets/ogp.png']);
+const allowed = new Set(['/index.html', '/styles.css', '/app.js', '/generator.js', '/share-image.js', '/assets/favicon.svg', '/assets/ogp.png']);
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
 const server = http.createServer(async (request, response) => {
   try {

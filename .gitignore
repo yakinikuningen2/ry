@@ -1,5 +1,6 @@
 dist/
 node_modules/
+.image-qa/
 .vercel/
 .env
 .env.*
